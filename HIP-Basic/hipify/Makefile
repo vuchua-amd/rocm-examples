@@ -30,6 +30,8 @@ HIP_INCLUDE_DIR  := $(ROCM_PATH)/include
 HIPCXX  ?= $(ROCM_PATH)/bin/amdclang++
 CUDA_INSTALL_DIR ?= /usr/local/cuda
 CUDACXX ?= $(CUDA_INSTALL_DIR)/bin/nvcc
+HIPIFY_CLANG ?= $(ROCM_PATH)/bin/hipify-clang
+HIPIFY_CLANG_FLAGS ?=
 
 # Common variables and flags
 CXX_STD   := c++17
@@ -58,18 +60,40 @@ ICPPFLAGS += $(CPPFLAGS)
 ILDFLAGS  += $(LDFLAGS)
 ILDLIBS   += $(LDLIBS)
 
-all: $(EXAMPLE)
-# Step
+# Preserve the default hipify-perl build and test entry points.
+all: build-perl
+
+test: test-perl
+
+# Convert, build, and test with hipify-perl.
+hipify-perl: main.hip
+
 main.hip: main.cu
 	$(ROCM_PATH)/bin/hipify-perl $< -o $@
+
+build-perl: $(EXAMPLE)
 
 $(EXAMPLE): main.hip
 	$(COMPILER) $(ICXXFLAGS) $(ICPPFLAGS) $(ILDFLAGS) -o $@ $< $(ILDLIBS)
 
-test: $(EXAMPLE)
+test-perl: $(EXAMPLE)
 	./$(EXAMPLE) $(TEST_ARGS)
 
-clean:
-	$(RM) $(EXAMPLE) main.hip *.o
+# hipify-clang parses CUDA source and requires a CUDA toolkit.
+hipify-clang: main-clang.hip
 
-.PHONY: clean test
+main-clang.hip: main.cu
+	$(HIPIFY_CLANG) $(HIPIFY_CLANG_FLAGS) --cuda-path=$(CUDA_INSTALL_DIR) $< -o $@ -- -std=$(CXX_STD)
+
+build-clang: $(EXAMPLE)_clang
+
+$(EXAMPLE)_clang: main-clang.hip
+	$(COMPILER) $(ICXXFLAGS) $(ICPPFLAGS) $(ILDFLAGS) -o $@ $< $(ILDLIBS)
+
+test-clang: $(EXAMPLE)_clang
+	./$(EXAMPLE)_clang $(TEST_ARGS)
+
+clean:
+	$(RM) $(EXAMPLE) $(EXAMPLE)_clang main.hip main-clang.hip *.o
+
+.PHONY: all clean test hipify-perl build-perl test-perl hipify-clang build-clang test-clang

@@ -1,2 +1,4 @@
 hip_hipify
 main.hip
+hip_hipify_clang
+main-clang.hip
